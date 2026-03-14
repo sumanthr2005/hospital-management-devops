@@ -1,0 +1,16 @@
+all:
+  hosts:
+    localhost:
+      ansible_connection: local
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+    docker_compose_path: "../docker-compose.yml"
+    app_path: ".."
+
+# Example for remote hosts:
+# all:
+#   hosts:
+#     appserver:
+#       ansible_host: 192.168.1.10
+#       ansible_user: ubuntu
+#       ansible_ssh_private_key_file: ~/.ssh/id_rsa

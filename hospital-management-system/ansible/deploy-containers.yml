@@ -1,0 +1,13 @@
+---
+- name: Deploy containers with Docker Compose
+  hosts: all
+  vars:
+    project_path: "{{ playbook_dir }}/.."
+  tasks:
+    - name: Deploy with Docker Compose
+      ansible.builtin.shell: "docker compose up -d"
+      args:
+        chdir: "{{ project_path }}"
+      register: compose_out
+      changed_when: "'Creating' in compose_out.stdout or 'Starting' in compose_out.stdout"
+      failed_when: compose_out.rc != 0

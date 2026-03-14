@@ -1,0 +1,60 @@
+---
+- name: Configure host for Hospital Management System
+  hosts: all
+  become: true
+  vars:
+    docker_compose_path: "{{ playbook_dir }}/../docker-compose.yml"
+    app_path: "{{ playbook_dir }}/.."
+  tasks:
+    - name: Install Docker dependencies
+      ansible.builtin.apt:
+        name:
+          - apt-transport-https
+          - ca-certificates
+          - curl
+          - gnupg
+          - lsb-release
+        state: present
+        update_cache: true
+      when: ansible_os_family == "Debian"
+
+    - name: Add Docker GPG key
+      ansible.builtin.apt_key:
+        url: https://download.docker.com/linux/ubuntu/gpg
+        state: present
+      when: ansible_os_family == "Debian"
+
+    - name: Add Docker repository
+      ansible.builtin.apt_repository:
+        repo: "deb [arch=amd64] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+        state: present
+      when: ansible_os_family == "Debian"
+
+    - name: Install Docker
+      ansible.builtin.apt:
+        name: docker-ce
+        state: present
+        update_cache: true
+      when: ansible_os_family == "Debian"
+
+    - name: Start Docker service
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Install Docker Compose plugin
+      ansible.builtin.shell: |
+        curl -L "https://github.com/docker/compose/releases/latest/download/docker-compose-$(uname -s)-$(uname -m)" -o /usr/local/bin/docker-compose
+        chmod +x /usr/local/bin/docker-compose
+      args:
+        creates: /usr/local/bin/docker-compose
+
+    - name: Set environment file for services
+      ansible.builtin.copy:
+        content: |
+          PORT=3001
+          MONGODB_URI=mongodb://mongodb:27017/hospital_auth
+          JWT_SECRET={{ jwt_secret | default('change-me-in-production') }}
+        dest: "{{ app_path }}/.env.auth"
+      when: app_path is defined

@@ -1,0 +1,122 @@
+name: DevOps Pipeline
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+env:
+  REGISTRY: docker.io
+
+jobs:
+  install-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install auth-service dependencies
+        run: cd services/auth-service && npm ci
+      - name: Install patient-service dependencies
+        run: cd services/patient-service && npm ci
+      - name: Install doctor-service dependencies
+        run: cd services/doctor-service && npm ci
+      - name: Install appointment-service dependencies
+        run: cd services/appointment-service && npm ci
+      - name: Install frontend dependencies
+        run: cd frontend && npm ci
+
+  build-and-push:
+    needs: install-and-test
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push auth-service
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: docker/Dockerfile.auth
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/hospital-auth-service:latest
+          cache-from: type=gha
+          cache-to: type=gha
+
+      - name: Build and push patient-service
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: docker/Dockerfile.patient
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/hospital-patient-service:latest
+          cache-from: type=gha
+          cache-to: type=gha
+
+      - name: Build and push doctor-service
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: docker/Dockerfile.doctor
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/hospital-doctor-service:latest
+          cache-from: type=gha
+          cache-to: type=gha
+
+      - name: Build and push appointment-service
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: docker/Dockerfile.appointment
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/hospital-appointment-service:latest
+          cache-from: type=gha
+          cache-to: type=gha
+
+  deploy-kubernetes:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'v1.28.0'
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p $HOME/.kube
+          echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > $HOME/.kube/config
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+
+      - name: Deploy to Kubernetes
+        run: |
+          kubectl apply -f kubernetes/mongodb-deployment.yaml
+          kubectl apply -f kubernetes/auth-service-deployment.yaml
+          kubectl apply -f kubernetes/patient-service-deployment.yaml
+          kubectl apply -f kubernetes/doctor-service-deployment.yaml
+          kubectl apply -f kubernetes/appointment-service-deployment.yaml
+          kubectl apply -f kubernetes/prometheus-deployment.yaml
+          kubectl apply -f kubernetes/grafana-deployment.yaml
+        continue-on-error: true

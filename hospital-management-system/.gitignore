@@ -1,0 +1,11 @@
+node_modules/
+.env
+*.log
+build/
+dist/
+.terraform/
+*.tfstate
+*.tfstate.*
+.idea/
+.vscode/
+.DS_Store
